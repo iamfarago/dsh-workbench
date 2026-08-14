@@ -59,6 +59,12 @@
   .progress-area { margin-top: 12px; display: none; }
   .progress-bar { height: 6px; background: #21262d; border-radius: 999px; overflow: hidden; margin-top: 8px; }
   .progress-bar > div { height: 100%; width: 0%; background: #58a6ff; transition: width 0.3s; }
+  .progress-bar > div.indeterminate {
+    background: linear-gradient(90deg, #21262d, #58a6ff, #21262d);
+    background-size: 200% 100%;
+    animation: progress-slide 1.2s linear infinite;
+  }
+  @keyframes progress-slide { from { background-position: 200% 0; } to { background-position: -200% 0; } }
   .progress-msg { font-size: 12px; color: #8b949e; margin-top: 8px; line-height: 1.6; }
   .actions { display: flex; gap: 12px; margin-top: 22px; }
   .actions button { flex: 1; padding: 12px; font-size: 14px; }
@@ -75,10 +81,15 @@
     <h2><span class="step-num">1</span> Node.js <span id="node-badge" class="badge checking">检查中…</span></h2>
     <div id="node-detail" class="detail"></div>
 
+    <div id="candidate-box" class="hidden">
+      <div class="hint" style="margin-top:12px;">检测到以下 Node.js 版本，点击选择要使用的版本：</div>
+      <div id="candidate-list" style="margin-top:8px;"></div>
+    </div>
+
     <div id="node-actions" class="hidden">
       <label class="radio-row">
         <input type="radio" name="nodeMode" value="auto" checked>
-        <b>自动安装最新 LTS 版本</b><span class="desc">检测到 Homebrew 则用 brew 安装，否则下载官方安装包并打开安装向导</span>
+        <b>自动安装最新 LTS 版本</b><span class="desc">检测到 Homebrew 则用 brew 安装，否则从 nodejs.org 下载官方安装包并自动安装（需要管理员授权）</span>
       </label>
       <label class="radio-row">
         <input type="radio" name="nodeMode" value="manual">
@@ -152,11 +163,54 @@ function renderState() {
   $("node-detail").innerHTML = "状态：" + node.status + "<br>" + nd;
   $("node-actions").classList.toggle("hidden", node.ok);
 
+  renderCandidates();
+
   // dsh
   var dsh = state.dsh;
   if (dsh.found) badge("dsh-badge", "ok", "已检测到");
   else badge("dsh-badge", "warn", "未检测到");
   $("dsh-detail").textContent = dsh.message;
+}
+
+// 用 DOM API 构建候选列表（避免字符串拼接 HTML）
+function renderCandidates() {
+  var list = $("candidate-list");
+  list.textContent = "";
+  var cands = (state.nodeCandidates || []).filter(function (c) {
+    return c.path && c.path !== (state.node.path || "");
+  });
+  var box = $("candidate-box");
+  box.classList.toggle("hidden", state.node.ok || cands.length === 0);
+  if (cands.length === 0) return;
+
+  cands.forEach(function (c) {
+    var row = document.createElement("label");
+    row.className = "radio-row";
+    row.style.display = "block";
+
+    var ok = (c.major > state.minNodeMajor) ||
+             (c.major === state.minNodeMajor && c.minor >= state.minNodeMinor);
+    var versionText = document.createElement("b");
+    versionText.textContent = "node v" + c.version;
+    row.appendChild(versionText);
+
+    var tag = document.createElement("span");
+    tag.className = ok ? "badge ok" : "badge err";
+    tag.style.marginLeft = "8px";
+    tag.textContent = ok ? "满足要求" : "版本过低";
+    row.appendChild(tag);
+
+    var desc = document.createElement("div");
+    desc.className = "desc";
+    desc.textContent = c.path;
+    row.appendChild(desc);
+
+    row.addEventListener("click", function () {
+      row.style.opacity = "0.6";
+      post({ type: "selectNode", path: c.path });
+    });
+    list.appendChild(row);
+  });
 }
 
 function renderValidate(d) {
@@ -176,7 +230,12 @@ function renderInstallProgress(d) {
   $("progress-area").style.display = "block";
   $("install-btn").disabled = true;
   if (d.phase === "download" && typeof d.percent === "number") {
+    $("progress-fill").classList.remove("indeterminate");
     $("progress-fill").style.width = Math.min(100, d.percent) + "%";
+  } else if (d.phase === "installing") {
+    // 安装阶段：不确定进度动画
+    $("progress-fill").classList.add("indeterminate");
+    $("progress-fill").style.width = "100%";
   }
   if (d.message) $("progress-msg").textContent = d.message;
 }
@@ -184,6 +243,7 @@ function renderInstallProgress(d) {
 function renderInstallDone(d) {
   installing = false;
   $("install-btn").disabled = false;
+  $("progress-fill").classList.remove("indeterminate");
   if (d.ok) $("progress-fill").style.width = "100%";
   $("progress-msg").textContent = d.message;
   if (!d.ok) {

@@ -176,10 +176,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private let server = ServerManager()
     private var isQuitting = false
     private var pollGeneration = 0
-    private var envState = EnvState(node: NodeInfo(found: false, version: nil, major: nil, path: nil, source: "none"),
+    private var envState = EnvState(node: NodeInfo(found: false, version: nil, major: nil, minor: nil, path: nil, source: "none"),
+                                    nodeCandidates: [],
                                     dsh: DshInfo(found: false, location: "none", message: ""),
                                     brewAvailable: false,
-                                    minNodeMajor: EnvChecker.minNodeMajor)
+                                    minNodeMajor: EnvChecker.minNodeMajor,
+                                    minNodeMinor: EnvChecker.minNodeMinor)
     private var isInstallingNode = false
 
     // MARK: 启动
@@ -218,7 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     /// 启动流程：环境检查 → 通过则启动服务，否则显示环境设置页
     private func bootstrap() {
-        dshLog("开始环境检查（Node.js ≥ \(EnvChecker.minNodeMajor)，@deepseek-ai/dsh）…")
+        dshLog("开始环境检查（Node.js ≥ \(EnvChecker.minNodeMajor).\(EnvChecker.minNodeMinor)，@deepseek-ai/dsh）…")
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             let state = EnvChecker.runChecks()
             DispatchQueue.main.async { [self] in
@@ -586,7 +588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         } else if envState.nodeOK {
             nodeStatus = "已就绪 v\(node.version ?? "?")"
         } else {
-            nodeStatus = "版本过低 v\(node.version ?? "?")（需要 ≥ \(EnvChecker.minNodeMajor)）"
+            nodeStatus = "版本过低 v\(node.version ?? "?")（需要 ≥ \(EnvChecker.minNodeMajor).\(EnvChecker.minNodeMinor)）"
         }
         pushEnvEvent([
             "event": "state",
@@ -598,6 +600,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 "path": node.path ?? "",
                 "source": node.source,
             ],
+            "nodeCandidates": envState.nodeCandidates.map { c in
+                [
+                    "version": c.version ?? "",
+                    "major": c.major ?? 0,
+                    "minor": c.minor ?? 0,
+                    "path": c.path ?? "",
+                    "source": c.source,
+                ]
+            },
             "dsh": [
                 "found": envState.dsh.found,
                 "location": envState.dsh.location,
@@ -605,6 +616,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             ],
             "brewAvailable": envState.brewAvailable,
             "minNodeMajor": EnvChecker.minNodeMajor,
+            "minNodeMinor": EnvChecker.minNodeMinor,
             "usingCustomPath": !(Config.loaded.extraPath ?? "").isEmpty,
         ])
     }
@@ -652,21 +664,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }, completion: { ok, msg, loc in
             self.isInstallingNode = false
             if ok, let loc = loc {
-                let dest = FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent("Downloads/node-v\(version).pkg")
-                do {
-                    try? FileManager.default.removeItem(at: dest)
-                    try FileManager.default.moveItem(at: loc, to: dest)
-                    NSWorkspace.shared.open(dest)
-                    self.pushProgress("安装包已下载并打开安装向导（\(dest.path)）。请按提示完成安装，然后点击「重新检查」。")
-                    self.pushEnvEvent(["event": "installDone", "ok": true, "message": "安装包已下载并打开"])
-                } catch {
-                    self.pushEnvEvent(["event": "installDone", "ok": false, "message": "保存安装包失败：\(error.localizedDescription)"])
-                }
+                self.installPkgAutomatically(at: loc, version: version)
             } else {
                 self.pushEnvEvent(["event": "installDone", "ok": false, "message": "下载失败：\(msg)"])
             }
         })
+    }
+
+    /// 自动安装下载好的官方 pkg（通过系统授权弹窗执行 installer，全程无需手动打开安装向导）
+    private func installPkgAutomatically(at loc: URL, version: String) {
+        pushEnvEvent(["event": "installProgress", "phase": "installing",
+                      "message": "正在安装 node v\(version)… 请在系统弹窗中输入管理员密码完成授权。"])
+        let script = """
+        do shell script "/usr/sbin/installer -pkg '\(loc.path)' -target /" with administrator privileges
+        """
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", script]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
+        var out = Data()
+        pipe.fileHandleForReading.readabilityHandler = { h in
+            let d = h.availableData
+            if !d.isEmpty { out.append(d) }
+        }
+        p.terminationHandler = { proc in
+            pipe.fileHandleForReading.readabilityHandler = nil
+            let log = String(data: out, encoding: .utf8) ?? ""
+            if proc.terminationStatus == 0 {
+                self.pushProgress("node v\(version) 安装完成！")
+                self.pushEnvEvent(["event": "installDone", "ok": true, "message": "node v\(version) 安装完成"])
+                self.runEnvChecksAndPush()
+            } else {
+                let errTail = String(log.suffix(300))
+                dshLog("pkg 自动安装失败（exit \(proc.terminationStatus)）：\(errTail)")
+                self.pushEnvEvent(["event": "installDone", "ok": false,
+                                   "message": "自动安装失败（exit \(proc.terminationStatus)）。可手动运行：sudo installer -pkg '\(loc.path)' -target /，或稍后重试。"])
+            }
+        }
+        do {
+            try p.run()
+        } catch {
+            self.pushEnvEvent(["event": "installDone", "ok": false, "message": "启动自动安装失败：\(error.localizedDescription)"])
+        }
     }
 
     // MARK: WKScriptMessageHandler
@@ -681,6 +722,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             pushState()
         case "recheck":
             runEnvChecksAndPush()
+        case "selectNode":
+            guard let path = body["path"] as? String else { return }
+            dshLog("用户选择 node 候选：\(path)")
+            let result = EnvChecker.validateNodePath(path)
+            if result.ok, let resolved = result.path {
+                EnvChecker.saveExtraPath(resolved)
+                Config.refresh()
+                // 保存后重新检查并直接启动
+                runEnvChecksAndProceed()
+            } else {
+                pushEnvEvent([
+                    "event": "validateResult",
+                    "ok": false,
+                    "version": "",
+                    "major": 0,
+                    "path": path,
+                    "error": result.error ?? "验证失败",
+                ])
+            }
         case "proceed":
             runEnvChecksAndProceed()
         case "validatePath":

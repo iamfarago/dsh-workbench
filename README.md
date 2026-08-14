@@ -7,7 +7,7 @@
 ## ✨ 功能特性
 
 - **一键启动**：启动时自动执行 `npx --yes @deepseek-ai/dsh web`（内置 `--yes`，避免首次运行的安装确认提示卡住后台进程），并在应用窗口内打开 http://127.0.0.1:3080/
-- **自动环境检查**：启动前检查 Node.js（≥ 18）与 @deepseek-ai/dsh；缺失或版本过低时窗口内显示引导页，可一键安装最新 LTS，或手动指定 conda / nvm 等现有环境
+- **自动环境检查**：启动前检查 Node.js（≥ 24.14）与 @deepseek-ai/dsh；缺失或版本过低时窗口内显示引导页，可自动安装最新 LTS，或从检测到的多版本管理环境（conda / nvm / fnm / volta / asdf 等）中直接选择
 - **PATH 自动补全**：自动扫描 Homebrew、nvm、fnm、volta、asdf、conda 等常见安装位置，保证从 Finder 启动时也能找到 `npx`
 - **服务归属保护**：若 3080 端口已被其他进程占用则直接复用、退出时不误杀；由本应用启动的服务，退出时自动停止（SIGINT → SIGTERM → 兜底清理端口）
 - **Universal 二进制**：arm64 + x86_64，macOS 13+，ad-hoc 签名，本机免开发者证书直接运行
@@ -33,9 +33,7 @@
 
 启动时自动检查运行环境：
 
-- **Node.js**：要求主版本 ≥ 18。未安装或版本过低时，应用窗口会显示环境设置引导页，提供两种处理方式：
-  - **自动安装最新 LTS**（推荐）：检测到 Homebrew 则用 `brew install node` 后台安装；否则从 nodejs.org 下载最新 LTS 官方安装包并打开安装向导，装完点「重新检查」即可。
-  - **使用现有环境**（conda / nvm 等）：手动输入 node 所在目录（如 `~/anaconda3/envs/nodejs24.14/bin`）或 node 可执行文件路径，点「验证」后会检查该位置能否找到 node、版本是否符合要求；验证通过即保存到配置。
+- **Node.js**：要求版本不低于 24.14。未满足时，应用会自动检测 nvm / fnm / volta / asdf / conda 等多版本管理环境里已有的 Node.js，并在窗口内列出候选版本供你选择（点选后自动写入配置并继续启动）；若没有任何可用版本，则自动从 nodejs.org 下载最新 LTS 官方安装包并自动安装（检测到 Homebrew 时优先用 `brew install node`），下载与安装过程均显示进度条。
 - **@deepseek-ai/dsh**：检查 PATH、npm 全局包、npx 缓存三种来源；未检测到时提示（不影响启动，npx 会自动下载）。
 
 ## 系统要求

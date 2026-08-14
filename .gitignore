@@ -9,3 +9,6 @@ dist/
 
 # 日志
 *.log
+
+# Agent 本地状态
+.reasonix/

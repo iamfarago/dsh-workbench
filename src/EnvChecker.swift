@@ -6,6 +6,7 @@ struct NodeInfo {
     var found: Bool
     var version: String?      // "24.14.1"
     var major: Int?
+    var minor: Int?
     var path: String?         // node 可执行文件路径
     var source: String        // "custom" | "path" | "none" | "custom-invalid"
 }
@@ -18,16 +19,25 @@ struct DshInfo {
 
 struct EnvState {
     var node: NodeInfo
+    var nodeCandidates: [NodeInfo]   // 检测到的所有 node 候选（多版本管理 / 常见安装位置）
     var dsh: DshInfo
     var brewAvailable: Bool
     var minNodeMajor: Int
-    var nodeOK: Bool { node.found && (node.major ?? 0) >= minNodeMajor }
+    var minNodeMinor: Int
+    /// 是否满足版本要求：不低于 24.14
+    var nodeOK: Bool {
+        guard node.found, let major = node.major else { return false }
+        if major > minNodeMajor { return true }
+        if major < minNodeMajor { return false }
+        return (node.minor ?? 0) >= minNodeMinor
+    }
 }
 
 enum EnvChecker {
 
-    /// Node.js 最低主版本要求
-    static let minNodeMajor = 18
+    /// Node.js 最低版本要求：24.14（用户明确要求不低于 24.14）
+    static let minNodeMajor = 24
+    static let minNodeMinor = 14
 
     // MARK: - 通用
 
@@ -126,9 +136,35 @@ enum EnvChecker {
         Int(version.split(separator: ".").first.map(String.init) ?? "")
     }
 
+    static func parseMinor(_ version: String) -> Int? {
+        let parts = version.split(separator: ".")
+        guard parts.count >= 2 else { return nil }
+        return Int(parts[1])
+    }
+
     // MARK: - Node.js 检查
 
-    static func checkNode(extraPath: String?) -> NodeInfo {
+    /// 收集 PATH 中所有能找到的 node（用于展示多版本候选）
+    static func collectNodeCandidates() -> [NodeInfo] {
+        let env = buildEnvironment()
+        var seen = Set<String>()
+        var candidates: [NodeInfo] = []
+        for dir in (env["PATH"] ?? "").split(separator: ":") {
+            let nodePath = (dir as NSString).appendingPathComponent("node")
+            guard !seen.contains(nodePath),
+                  FileManager.default.isExecutableFile(atPath: nodePath) else { continue }
+            seen.insert(nodePath)
+            if let v = nodeVersion(nodePath) {
+                candidates.append(NodeInfo(found: true, version: v,
+                                           major: parseMajor(v), minor: parseMinor(v),
+                                           path: nodePath, source: "path"))
+            }
+        }
+        return candidates
+    }
+
+    static func checkNode(extraPath: String?) -> (node: NodeInfo, candidates: [NodeInfo]) {
+        var candidates = collectNodeCandidates()
         if let ep = extraPath, !ep.isEmpty {
             let expanded = (ep as NSString).expandingTildeInPath
             var isDir: ObjCBool = false
@@ -136,22 +172,28 @@ enum EnvChecker {
                 let nodePath = expanded + "/node"
                 if FileManager.default.isExecutableFile(atPath: nodePath) {
                     let v = nodeVersion(nodePath)
-                    return NodeInfo(found: true, version: v, major: v.flatMap(parseMajor), path: nodePath, source: "custom")
+                    let info = NodeInfo(found: true, version: v,
+                                        major: v.flatMap(parseMajor), minor: v.flatMap(parseMinor),
+                                        path: nodePath, source: "custom")
+                    candidates.insert(info, at: 0)
+                    return (info, candidates)
                 }
-                return NodeInfo(found: false, version: nil, major: nil, path: nil, source: "custom-invalid")
+                return (NodeInfo(found: false, version: nil, major: nil, minor: nil, path: nil, source: "custom-invalid"), candidates)
             }
             if FileManager.default.isExecutableFile(atPath: expanded) {
                 let v = nodeVersion(expanded)
-                return NodeInfo(found: true, version: v, major: v.flatMap(parseMajor), path: expanded, source: "custom")
+                let info = NodeInfo(found: true, version: v,
+                                    major: v.flatMap(parseMajor), minor: v.flatMap(parseMinor),
+                                    path: expanded, source: "custom")
+                candidates.insert(info, at: 0)
+                return (info, candidates)
             }
-            return NodeInfo(found: false, version: nil, major: nil, path: nil, source: "custom-invalid")
+            return (NodeInfo(found: false, version: nil, major: nil, minor: nil, path: nil, source: "custom-invalid"), candidates)
         }
-        let env = buildEnvironment()
-        if let nodePath = commandInPath("node", env: env) {
-            let v = nodeVersion(nodePath)
-            return NodeInfo(found: true, version: v, major: v.flatMap(parseMajor), path: nodePath, source: "path")
+        if let first = candidates.first {
+            return (first, candidates)
         }
-        return NodeInfo(found: false, version: nil, major: nil, path: nil, source: "none")
+        return (NodeInfo(found: false, version: nil, major: nil, minor: nil, path: nil, source: "none"), candidates)
     }
 
     // MARK: - @deepseek-ai/dsh 检查
@@ -175,10 +217,11 @@ enum EnvChecker {
     // MARK: - 综合检查
 
     static func runChecks() -> EnvState {
-        let node = checkNode(extraPath: Config.loaded.extraPath)
+        let (node, candidates) = checkNode(extraPath: Config.loaded.extraPath)
         let dsh = checkDsh()
         let brew = commandInPath("brew", env: buildEnvironment()) != nil
-        return EnvState(node: node, dsh: dsh, brewAvailable: brew, minNodeMajor: minNodeMajor)
+        return EnvState(node: node, nodeCandidates: candidates, dsh: dsh,
+                        brewAvailable: brew, minNodeMajor: minNodeMajor, minNodeMinor: minNodeMinor)
     }
 
     // MARK: - 手动路径验证
