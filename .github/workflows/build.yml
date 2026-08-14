@@ -1,0 +1,45 @@
+# DSH Workbench 构建验证（GitHub Actions）
+#
+# 触发时机：
+#   - 推送代码到 main / master 分支
+#   - 任何 Pull Request（打开、更新、重新打开）
+#
+# 作用：在 GitHub 的 macOS 云服务器上执行 build.sh，验证代码能否编译通过。
+# 构建产物（.app）会上传为 artifact，供下载检查；后续如需自动发布 Release，
+# 可在打 tag 时额外触发并上传 zip/dmg。
+name: Build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+# 同一分支/PR 同时推送多次时，取消旧的还在跑的构建，避免浪费 macOS 分钟数
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build DSH Workbench
+    runs-on: macos-15 # GitHub 提供的 macOS 云服务器（含 Xcode 命令行工具）
+    timeout-minutes: 15
+    steps:
+      - name: Checkout 代码
+        uses: actions/checkout@v4
+
+      - name: 打印构建环境信息
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: 运行 build.sh（编译 Universal 二进制 + 图标 + 组装 .app + ad-hoc 签名）
+        run: bash build.sh
+
+      - name: 上传构建产物（.app）
+        uses: actions/upload-artifact@v4
+        with:
+          name: DSH-Workbench-app
+          path: 'dist/DSH Workbench.app'
+          if-no-files-found: error
