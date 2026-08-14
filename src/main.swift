@@ -337,53 +337,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.delegate = self
         window.center()
 
-        let content = NSView(frame: contentRect)
-        window.contentView = content
-
-        // 顶栏
-        let bar = NSVisualEffectView(frame: NSRect(x: 0, y: contentRect.height - 44, width: contentRect.width, height: 44))
-        bar.material = .headerView
-        bar.blendingMode = .withinWindow
-        bar.state = .active
-        bar.autoresizingMask = [.width, .minYMargin]
-
-        let back = makeButton("←", x: 8, y: 8, w: 34, h: 28, action: #selector(goBack))
-        let fwd = makeButton("→", x: 46, y: 8, w: 34, h: 28, action: #selector(goForward))
-        let reload = makeButton("⟳", x: 84, y: 8, w: 34, h: 28, action: #selector(reloadPage))
-        let restart = makeButton("重启服务", x: 122, y: 8, w: 88, h: 28, action: #selector(restartServer))
-        [back, fwd, reload, restart].forEach { bar.addSubview($0) }
-
+        // 状态文案挂到系统标题栏右侧（左侧保留窗口标题 "DSH Workbench"）
         statusLabel = NSTextField(labelWithString: "正在启动…")
-        statusLabel.frame = NSRect(x: 224, y: 12, width: contentRect.width - 232, height: 20)
-        statusLabel.autoresizingMask = [.width, .minXMargin]
         statusLabel.font = .systemFont(ofSize: 12)
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.lineBreakMode = .byTruncatingMiddle
-        bar.addSubview(statusLabel)
+        statusLabel.alignment = .right
+        let titlebarContainer = NSView(frame: NSRect(x: 0, y: 0, width: 460, height: 28))
+        statusLabel.frame = NSRect(x: 0, y: 4, width: 460, height: 20)
+        statusLabel.autoresizingMask = [.width]
+        titlebarContainer.addSubview(statusLabel)
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.layoutAttribute = .right
+        accessory.view = titlebarContainer
+        window.addTitlebarAccessoryViewController(accessory)
 
-        content.addSubview(bar)
-
-        // WebView
+        // WebView 占满整个内容区（顶栏已去掉）
+        let content = NSView(frame: contentRect)
+        window.contentView = content
         let webConfig = WKWebViewConfiguration()
         let userContentController = WKUserContentController()
         userContentController.add(self, name: "dshEnv")
         webConfig.userContentController = userContentController
-        webView = WKWebView(frame: NSRect(x: 0, y: 0, width: contentRect.width, height: contentRect.height - 44),
-                            configuration: webConfig)
+        webView = WKWebView(frame: contentRect, configuration: webConfig)
         webView.autoresizingMask = [.width, .height]
         webView.navigationDelegate = self
-        webView.allowsBackForwardNavigationGestures = true
+        webView.allowsBackForwardNavigationGestures = false
         content.addSubview(webView)
 
         window.makeKeyAndOrderFront(nil)
-    }
-
-    private func makeButton(_ title: String, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat, action: Selector) -> NSButton {
-        let b = NSButton(title: title, target: self, action: action)
-        b.frame = NSRect(x: x, y: y, width: w, height: h)
-        b.bezelStyle = .texturedRounded
-        b.autoresizingMask = [.maxXMargin]
-        return b
     }
 
     // MARK: 服务与加载
@@ -431,9 +413,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if webView.url != nil { webView.reload() } else { loadMainURL() }
     }
 
-    @objc private func goBack() { webView.goBack() }
-    @objc private func goForward() { webView.goForward() }
-
     @objc private func restartServer() {
         guard !isQuitting else { return }
         pollGeneration += 1
@@ -462,8 +441,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if webView.url?.isFileURL == true {
             dshLog("环境设置页已加载。")
         }
-        let t = webView.title ?? ""
-        window.title = t.isEmpty ? "DSH Workbench" : "\(t) — DSH Workbench"
+        // 窗口标题固定为应用名（不跟随页面标题）
+        window.title = "DSH Workbench"
         if let url = webView.url {
             updateStatus("DSH 服务运行中 · \(url.absoluteString)")
         }
@@ -582,8 +561,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         mainMenu.addItem(viewItem)
         let viewMenu = NSMenu(title: "显示")
         viewMenu.addItem(menuItem("重新加载", #selector(reloadPage), "r"))
-        viewMenu.addItem(menuItem("后退", #selector(goBack), "["))
-        viewMenu.addItem(menuItem("前进", #selector(goForward), "]"))
         let restart = menuItem("重启 DSH 服务", #selector(restartServer), "r")
         restart.keyEquivalentModifierMask = [.command, .shift]
         viewMenu.addItem(restart)

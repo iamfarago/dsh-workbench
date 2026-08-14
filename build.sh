@@ -29,34 +29,43 @@ echo "==> 二进制架构：$(lipo -archs "$BUILD/$EXE")"
 
 echo "==> 生成应用图标…"
 ICON_KEY=""
-if command -v swift >/dev/null 2>&1; then
+ICON_SRC=""
+# 优先使用 assets/dsh-logo.png（1024x1024 源图）；没有时回退到脚本绘制
+if [ -f "assets/dsh-logo.png" ]; then
+  echo "   使用 assets/dsh-logo.png 作为图标源图…"
+  cp assets/dsh-logo.png "$BUILD/icon.png"
+  ICON_SRC="$BUILD/icon.png"
+elif command -v swift >/dev/null 2>&1; then
   if swift -module-cache-path "$PWD/$BUILD/tmp/module-cache" scripts/make_icon.swift "$BUILD/icon.png"; then
-    echo "==> 组装 .icns…"
-    ICONSET="$BUILD/AppIcon.iconset"
-    mkdir -p "$ICONSET"
-    sips -z 16 16   "$BUILD/icon.png" --out "$ICONSET/icon_16x16.png"        >/dev/null
-    sips -z 32 32   "$BUILD/icon.png" --out "$ICONSET/icon_16x16@2x.png"     >/dev/null
-    sips -z 32 32   "$BUILD/icon.png" --out "$ICONSET/icon_32x32.png"        >/dev/null
-    sips -z 64 64   "$BUILD/icon.png" --out "$ICONSET/icon_32x32@2x.png"     >/dev/null
-    sips -z 128 128 "$BUILD/icon.png" --out "$ICONSET/icon_128x128.png"      >/dev/null
-    sips -z 256 256 "$BUILD/icon.png" --out "$ICONSET/icon_128x128@2x.png"   >/dev/null
-    sips -z 256 256 "$BUILD/icon.png" --out "$ICONSET/icon_256x256.png"      >/dev/null
-    sips -z 512 512 "$BUILD/icon.png" --out "$ICONSET/icon_256x256@2x.png"   >/dev/null
-    sips -z 512 512 "$BUILD/icon.png" --out "$ICONSET/icon_512x512.png"      >/dev/null
-    sips -z 1024 1024 "$BUILD/icon.png" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
+    ICON_SRC="$BUILD/icon.png"
+  else
+    echo "    (图标生成失败，跳过)"
+  fi
+fi
+if [ -n "$ICON_SRC" ]; then
+  echo "==> 组装 .icns…"
+  ICONSET="$BUILD/AppIcon.iconset"
+  mkdir -p "$ICONSET"
+  sips -z 16 16   "$ICON_SRC" --out "$ICONSET/icon_16x16.png"        >/dev/null
+  sips -z 32 32   "$ICON_SRC" --out "$ICONSET/icon_16x16@2x.png"     >/dev/null
+  sips -z 32 32   "$ICON_SRC" --out "$ICONSET/icon_32x32.png"        >/dev/null
+  sips -z 64 64   "$ICON_SRC" --out "$ICONSET/icon_32x32@2x.png"     >/dev/null
+  sips -z 128 128 "$ICON_SRC" --out "$ICONSET/icon_128x128.png"      >/dev/null
+  sips -z 256 256 "$ICON_SRC" --out "$ICONSET/icon_128x128@2x.png"   >/dev/null
+  sips -z 256 256 "$ICON_SRC" --out "$ICONSET/icon_256x256.png"      >/dev/null
+  sips -z 512 512 "$ICON_SRC" --out "$ICONSET/icon_256x256@2x.png"   >/dev/null
+  sips -z 512 512 "$ICON_SRC" --out "$ICONSET/icon_512x512.png"      >/dev/null
+  sips -z 1024 1024 "$ICON_SRC" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
+  if iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"; then
+    ICON_KEY='<key>CFBundleIconFile</key><string>AppIcon</string>'
+  else
+    echo "    (icns 生成失败，尝试重试一次…)"
+    sleep 1
     if iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"; then
       ICON_KEY='<key>CFBundleIconFile</key><string>AppIcon</string>'
     else
-      echo "    (icns 生成失败，尝试重试一次…)"
-      sleep 1
-      if iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"; then
-        ICON_KEY='<key>CFBundleIconFile</key><string>AppIcon</string>'
-      else
-        echo "    (图标生成失败，跳过)"
-      fi
+      echo "    (图标生成失败，跳过)"
     fi
-  else
-    echo "    (图标生成失败，跳过)"
   fi
 fi
 
