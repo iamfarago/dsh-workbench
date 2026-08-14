@@ -139,9 +139,12 @@ config.json 可选 `debug` 字段（正常使用无需配置）：
 ├── build/                # 构建中间产物（已被 .gitignore 忽略）
 ├── dist/                 # 发布产物 .app / .zip / .dmg（已被 .gitignore 忽略）
 ├── INSTALL.md            # 面向最终使用者的安装说明（Gatekeeper 处理等）
+├── LICENSE               # MIT 开源许可证
 └── README.md
 ```
 
 ## License
 
-内部使用项目，暂未指定开源许可证。
+本项目采用 [MIT License](LICENSE) 开源，版权所有 © 2026 Farago。
+
+你可以自由地使用、复制、修改、合并、发布、分发、再许可及销售本软件的副本，唯一要求是保留上述版权声明和许可声明。本软件按「原样」提供，不附带任何明示或默示的担保。
