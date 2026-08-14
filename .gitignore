@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# 构建中间产物（模块缓存、临时文件、图标、dmg staging 等）
+build/
+
+# 发布产物（.app / .zip / .dmg）
+dist/
+
+# 日志
+*.log

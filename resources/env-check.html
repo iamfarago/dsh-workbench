@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>环境检查</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d1117; color: #e6edf3; min-height: 100vh; padding: 40px 24px 60px;
+    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  .subtitle { font-size: 13px; color: #8b949e; margin-bottom: 28px; }
+  .card {
+    background: #161b22; border: 1px solid #30363d; border-radius: 12px;
+    padding: 22px 24px; margin-bottom: 18px;
+  }
+  .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%; background: #30363d;
+    font-size: 12px; font-weight: 700; color: #c9d1d9;
+  }
+  .badge {
+    display: inline-block; padding: 3px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; margin-left: 8px; vertical-align: middle;
+  }
+  .badge.checking { background: #1f6feb33; color: #79c0ff; }
+  .badge.ok { background: #23863633; color: #56d364; }
+  .badge.err { background: #f8514933; color: #ff7b72; }
+  .badge.warn { background: #d2992222; color: #e3b341; }
+  .detail { font-size: 13px; color: #8b949e; margin-top: 8px; line-height: 1.6; word-break: break-all; }
+  .radio-row { display: block; padding: 10px 12px; border: 1px solid #30363d; border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+  .radio-row:hover { border-color: #58a6ff; }
+  .radio-row input { margin-right: 8px; accent-color: #58a6ff; }
+  .radio-row .desc { font-size: 12px; color: #8b949e; margin-left: 24px; }
+  .manual-box { margin: 10px 0 4px 24px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .manual-box input[type=text] {
+    flex: 1; min-width: 280px; background: #0d1117; color: #e6edf3;
+    border: 1px solid #30363d; border-radius: 8px; padding: 9px 12px; font-size: 13px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .manual-box input[type=text]:focus { outline: none; border-color: #58a6ff; }
+  button {
+    background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 8px;
+    padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #30363d; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  button.primary:hover:not(:disabled) { background: #388bfd; }
+  .hint { font-size: 12px; color: #8b949e; margin-top: 8px; line-height: 1.6; }
+  .result { font-size: 13px; margin-top: 10px; padding: 10px 14px; border-radius: 8px; line-height: 1.6; word-break: break-all; display: none; }
+  .result.ok { background: #23863622; border: 1px solid #23863666; color: #56d364; }
+  .result.err { background: #f8514922; border: 1px solid #f8514966; color: #ff7b72; }
+  .result.warn { background: #d2992222; border: 1px solid #d2992266; color: #e3b341; }
+  .progress-area { margin-top: 12px; display: none; }
+  .progress-bar { height: 6px; background: #21262d; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+  .progress-bar > div { height: 100%; width: 0%; background: #58a6ff; transition: width 0.3s; }
+  .progress-msg { font-size: 12px; color: #8b949e; margin-top: 8px; line-height: 1.6; }
+  .actions { display: flex; gap: 12px; margin-top: 22px; }
+  .actions button { flex: 1; padding: 12px; font-size: 14px; }
+  .hidden { display: none !important; }
+  pre.log { margin-top: 10px; white-space: pre-wrap; font-size: 11px; color: #9da5b0; max-height: 120px; overflow: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>DSH Workbench · 环境检查</h1>
+  <p class="subtitle">启动 DSH 服务前需要先确认运行环境。请完成以下检查后点击「继续启动」。</p>
+
+  <div class="card">
+    <h2><span class="step-num">1</span> Node.js <span id="node-badge" class="badge checking">检查中…</span></h2>
+    <div id="node-detail" class="detail"></div>
+
+    <div id="node-actions" class="hidden">
+      <label class="radio-row">
+        <input type="radio" name="nodeMode" value="auto" checked>
+        <b>自动安装最新 LTS 版本</b><span class="desc">检测到 Homebrew 则用 brew 安装，否则下载官方安装包并打开安装向导</span>
+      </label>
+      <label class="radio-row">
+        <input type="radio" name="nodeMode" value="manual">
+        <b>使用现有环境（conda / nvm / 其他）</b><span class="desc">手动指定 node 所在目录或可执行文件路径</span>
+      </label>
+
+      <div id="manual-box" class="manual-box hidden">
+        <input id="node-path-input" type="text" placeholder="例如：~/anaconda3/envs/nodejs24.14/bin 或 node 完整路径"
+               autocomplete="off" spellcheck="false">
+        <button id="validate-btn">验证</button>
+      </div>
+      <div id="validate-result" class="result"></div>
+
+      <div class="hint" id="install-hint"></div>
+      <div style="margin-top: 10px;">
+        <button id="install-btn" class="primary">开始安装</button>
+      </div>
+      <div id="progress-area" class="progress-area">
+        <div class="progress-bar"><div id="progress-fill"></div></div>
+        <div id="progress-msg" class="progress-msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step-num">2</span> @deepseek-ai/dsh <span id="dsh-badge" class="badge checking">检查中…</span></h2>
+    <div id="dsh-detail" class="detail"></div>
+  </div>
+
+  <div class="actions">
+    <button id="recheck-btn">重新检查</button>
+    <button id="proceed-btn" class="primary">继续启动</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+var $ = function (id) { return document.getElementById(id); };
+var state = null;
+var installing = false;
+
+function post(msg) {
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.dshEnv) {
+    window.webkit.messageHandlers.dshEnv.postMessage(msg);
+  }
+}
+
+function badge(el, cls, text) {
+  var b = $(el);
+  b.className = "badge " + cls;
+  b.textContent = text;
+}
+
+function envEvent(data) {
+  if (!data) return;
+  if (data.event === "state") { state = data; renderState(); }
+  else if (data.event === "validateResult") { renderValidate(data); }
+  else if (data.event === "installProgress") { renderInstallProgress(data); }
+  else if (data.event === "installDone") { renderInstallDone(data); }
+}
+window.envEvent = envEvent;
+
+function renderState() {
+  // Node
+  var node = state.node;
+  if (node.ok) { badge("node-badge", "ok", "已就绪"); }
+  else if (node.found) { badge("node-badge", "err", "版本过低"); }
+  else { badge("node-badge", "err", "未安装"); }
+  var nd = "路径：<span style='color:#c9d1d9'>" + (node.path || "未找到") + "</span>";
+  if (node.source === "custom") nd = "（使用自定义路径）<br>" + nd;
+  $("node-detail").innerHTML = "状态：" + node.status + "<br>" + nd;
+  $("node-actions").classList.toggle("hidden", node.ok);
+
+  // dsh
+  var dsh = state.dsh;
+  if (dsh.found) badge("dsh-badge", "ok", "已检测到");
+  else badge("dsh-badge", "warn", "未检测到");
+  $("dsh-detail").textContent = dsh.message;
+}
+
+function renderValidate(d) {
+  var box = $("validate-result");
+  box.style.display = "block";
+  if (d.ok) {
+    box.className = "result ok";
+    box.innerHTML = "✅ 验证通过：node v" + d.version + "（路径 " + d.path + "）<br>已保存到配置。";
+  } else {
+    box.className = "result err";
+    box.textContent = "❌ " + (d.error || "验证失败");
+  }
+}
+
+function renderInstallProgress(d) {
+  installing = true;
+  $("progress-area").style.display = "block";
+  $("install-btn").disabled = true;
+  if (d.phase === "download" && typeof d.percent === "number") {
+    $("progress-fill").style.width = Math.min(100, d.percent) + "%";
+  }
+  if (d.message) $("progress-msg").textContent = d.message;
+}
+
+function renderInstallDone(d) {
+  installing = false;
+  $("install-btn").disabled = false;
+  if (d.ok) $("progress-fill").style.width = "100%";
+  $("progress-msg").textContent = d.message;
+  if (!d.ok) {
+    var box = $("validate-result");
+    box.style.display = "block";
+    box.className = "result err";
+    box.textContent = "❌ " + d.message;
+  }
+}
+
+// 控件
+$("install-btn").addEventListener("click", function () {
+  if (installing) return;
+  var mode = document.querySelector('input[name="nodeMode"]:checked').value;
+  if (mode === "manual") {
+    var p = $("node-path-input").value.trim();
+    if (!p) {
+      var box = $("validate-result");
+      box.style.display = "block"; box.className = "result err";
+      box.textContent = "请先输入 node 路径。";
+      return;
+    }
+    post({ type: "validatePath", path: p });
+  } else {
+    $("validate-result").style.display = "none";
+    post({ type: "installNode" });
+  }
+});
+
+$("validate-btn").addEventListener("click", function () {
+  post({ type: "validatePath", path: $("node-path-input").value.trim() });
+});
+$("node-path-input").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") post({ type: "validatePath", path: this.value.trim() });
+});
+
+document.querySelectorAll('input[name="nodeMode"]').forEach(function (r) {
+  r.addEventListener("change", function () {
+    $("manual-box").classList.toggle("hidden", this.value !== "manual");
+    $("validate-result").style.display = "none";
+  });
+});
+
+$("recheck-btn").addEventListener("click", function () {
+  $("validate-result").style.display = "none";
+  $("progress-area").style.display = "none";
+  badge("node-badge", "checking", "检查中…");
+  badge("dsh-badge", "checking", "检查中…");
+  post({ type: "recheck" });
+});
+
+$("proceed-btn").addEventListener("click", function () {
+  this.disabled = true; this.textContent = "检查中…";
+  post({ type: "proceed" });
+});
+
+// 首次加载获取状态
+post({ type: "getState" });
+</script>
+</body>
+</html>
