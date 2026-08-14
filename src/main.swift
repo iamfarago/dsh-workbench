@@ -343,8 +343,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.lineBreakMode = .byTruncatingMiddle
         statusLabel.alignment = .right
-        let titlebarContainer = NSView(frame: NSRect(x: 0, y: 0, width: 460, height: 28))
-        statusLabel.frame = NSRect(x: 0, y: 4, width: 460, height: 20)
+        let titlebarContainer = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 28))
+        // 右侧留 24pt 边距，避免状态文字贴住窗口右边缘
+        statusLabel.frame = NSRect(x: 0, y: 4, width: 456, height: 20)
         statusLabel.autoresizingMask = [.width]
         titlebarContainer.addSubview(statusLabel)
         let accessory = NSTitlebarAccessoryViewController()
@@ -545,33 +546,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         appMenu.addItem(quit)
         appItem.submenu = appMenu
 
-        let editItem = NSMenuItem()
-        mainMenu.addItem(editItem)
-        let editMenu = NSMenu(title: "编辑")
-        editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
-        editMenu.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
-        editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        editItem.submenu = editMenu
-
         let viewItem = NSMenuItem()
         mainMenu.addItem(viewItem)
-        let viewMenu = NSMenu(title: "显示")
-        viewMenu.addItem(menuItem("重新加载", #selector(reloadPage), "r"))
+        let viewMenu = NSMenu(title: "操作")
+        viewMenu.addItem(menuItem("刷新页面", #selector(reloadPage), "r"))
         let restart = menuItem("重启 DSH 服务", #selector(restartServer), "r")
         restart.keyEquivalentModifierMask = [.command, .shift]
         viewMenu.addItem(restart)
         viewItem.submenu = viewMenu
-
-        let winItem = NSMenuItem()
-        mainMenu.addItem(winItem)
-        let winMenu = NSMenu(title: "窗口")
-        winMenu.addItem(menuItem("最小化", #selector(NSWindow.performMiniaturize(_:)), "m"))
-        winMenu.addItem(menuItem("缩放", #selector(NSWindow.performZoom(_:)), ""))
-        winItem.submenu = winMenu
 
         NSApp.mainMenu = mainMenu
     }

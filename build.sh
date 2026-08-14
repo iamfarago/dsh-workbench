@@ -97,6 +97,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   </dict>
   <key>NSSupportsAutomaticTermination</key><false/>
   <key>NSSupportsSuddenTermination</key><false/>
+  <key>NSHumanReadableCopyright</key><string>(c) 2026 iamfarago@gmail.com</string>
   ${ICON_KEY:-}
 </dict>
 </plist>
